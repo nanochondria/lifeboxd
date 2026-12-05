@@ -1,3 +1,4 @@
+# --- Shared app metadata & dependencies ---
 [project]
 name = "lifeboxd"
 version = "0.1.0"
@@ -14,7 +15,15 @@ copyright = "Copyright (c) 2026 LifeBoxd"
 
 [tool.flet.app]
 path = "."
+exclude = [
+    "tests",
+    "PRD.md",
+    "DESIGN.md",
+    "agent.md",
+    "requirements.txt",
+]
 
+# --- Android packaging (Windows uses assets/icon_windows.png & assets/window_icon.ico) ---
 [tool.flet.splash]
 color = "#14181C"
 dark_color = "#14181C"
