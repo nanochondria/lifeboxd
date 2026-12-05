@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import os
 import sqlite3
 from dataclasses import dataclass
@@ -365,6 +367,81 @@ def add_comment(
         body=clean_body,
         created_at=timestamp,
     )
+
+
+def get_downloads_dir() -> Path:
+    """Return the user's Downloads directory, creating it if needed."""
+    downloads_dir = Path.home() / "Downloads"
+    downloads_dir.mkdir(parents=True, exist_ok=True)
+    return downloads_dir
+
+
+def build_export_filename(today: date | None = None) -> str:
+    """Return the default CSV export filename for the given or current local date."""
+    target_day = today or local_today()
+    return f"lifeboxd-export-{target_day.isoformat()}.csv"
+
+
+def export_entries_csv(conn: sqlite3.Connection) -> str:
+    """Serialize all day entries and their append-only comments to CSV text."""
+    entries = list_entries(conn)
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(buffer)
+
+    headers = [
+        "entry_date",
+        "liked",
+        "relive",
+        "rating",
+        "review",
+        "created_at",
+        "comment_count",
+    ]
+    for idx in range(1, MAX_COMMENTS_PER_DAY + 1):
+        headers.extend([f"comment_{idx}", f"comment_{idx}_created_at"])
+    writer.writerow(headers)
+
+    for entry in entries:
+        comments = list_comments(conn, entry.entry_date)
+        row: list[object] = [
+            entry.entry_date,
+            "Yes" if entry.liked else "No",
+            "Yes" if entry.relive else "No",
+            f"{entry.rating:.1f}" if entry.rating is not None else "",
+            entry.review or "",
+            entry.created_at,
+            entry.comment_count,
+        ]
+        for idx in range(MAX_COMMENTS_PER_DAY):
+            if idx < len(comments):
+                row.extend([comments[idx].body, comments[idx].created_at])
+            else:
+                row.extend(["", ""])
+        writer.writerow(row)
+
+    return buffer.getvalue()
+
+
+def save_csv_to_downloads(
+    csv_text: str,
+    downloads_dir: Path | None = None,
+    today: date | None = None,
+) -> Path:
+    """Write CSV text (UTF-8 with BOM) to a unique file inside Downloads."""
+    target_dir = downloads_dir if downloads_dir is not None else get_downloads_dir()
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    base_name = build_export_filename(today)
+    stem = Path(base_name).stem
+    suffix = Path(base_name).suffix
+    candidate = target_dir / base_name
+    counter = 2
+    while candidate.exists():
+        candidate = target_dir / f"{stem}-{counter}{suffix}"
+        counter += 1
+
+    candidate.write_bytes(csv_text.encode("utf-8-sig"))
+    return candidate
 
 
 def format_stars(rating: float | None) -> str:

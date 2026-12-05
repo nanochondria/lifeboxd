@@ -105,6 +105,7 @@ class LifeBoxdApp:
     def __init__(self, page: ft.Page, conn: sqlite3.Connection) -> None:
         self.page = page
         self.conn = conn
+        self.file_picker = ft.FilePicker()
         self.root = ft.Container(
             expand=True,
             alignment=ft.Alignment.TOP_CENTER,
@@ -147,6 +148,37 @@ class LifeBoxdApp:
             content=control,
         )
         self.page.update()
+
+    async def _on_export_csv(self, _: ft.ControlEvent) -> None:
+        if not db.list_entries(self.conn):
+            self._notify("No entries to export yet.")
+            return
+
+        csv_text = db.export_entries_csv(self.conn)
+        if getattr(self.page, "platform", None) in DESKTOP_PLATFORMS:
+            try:
+                saved_path = db.save_csv_to_downloads(csv_text)
+                self._notify(f"Exported CSV to {saved_path}")
+                return
+            except OSError:
+                pass
+
+        try:
+            saved_path = await self.file_picker.save_file(
+                dialog_title="Save LifeBoxd CSV",
+                file_name=db.build_export_filename(),
+                file_type=ft.FilePickerFileType.CUSTOM,
+                allowed_extensions=["csv"],
+                src_bytes=csv_text.encode("utf-8-sig"),
+            )
+        except Exception as exc:
+            self._notify(f"Export failed: {exc}")
+            return
+
+        if saved_path:
+            self._notify("Exported CSV saved.")
+        else:
+            self._notify("Export cancelled.")
 
     # ------------------------------------------------------------------
     # Screen 1: Check-In (draft only; permanent once "save" is confirmed)
@@ -758,7 +790,13 @@ class LifeBoxdApp:
                         ),
                     ],
                 ),
-                _primary_button("+ Log?", lambda _: self._open_log_day_picker()),
+                ft.Row(
+                    spacing=8,
+                    controls=[
+                        _secondary_button("Export", self._on_export_csv),
+                        _primary_button("+ Log?", lambda _: self._open_log_day_picker()),
+                    ],
+                ),
             ],
         )
 

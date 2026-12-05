@@ -58,7 +58,6 @@ jobs:
         with:
           name: LifeBoxd-${{ github.ref_name }}-windows
           path: ${{ steps.build.outputs.archive-path }}
-          archive: false
           if-no-files-found: error
 
   build-android:
@@ -89,7 +88,6 @@ jobs:
         with:
           name: LifeBoxd-${{ github.ref_name }}-android
           path: ${{ steps.build.outputs.archive-path }}
-          archive: false
           if-no-files-found: error
 
   release:
@@ -102,9 +100,10 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: dist
+          merge-multiple: true
 
       - name: Create GitHub Release & Upload Artifacts
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/**/*
+          files: dist/*
           generate_release_notes: true

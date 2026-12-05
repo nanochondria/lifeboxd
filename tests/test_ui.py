@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import tempfile
 import unittest
 from datetime import timedelta
+from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 import flet as ft
 
@@ -68,6 +71,15 @@ def _find_buttons(root: object, label: str) -> list[ft.Control]:
         if isinstance(ctrl, (ft.FilledButton, ft.OutlinedButton, ft.TextButton))
         and ctrl.content == label
     ]
+
+
+def _run_coro(coro):
+    """Drive a coroutine whose awaits resolve synchronously (e.g. AsyncMock)."""
+    try:
+        while True:
+            coro.send(None)
+    except StopIteration as stop:
+        return stop.value
 
 
 class LifeBoxdUiTests(unittest.TestCase):
@@ -327,6 +339,35 @@ class LifeBoxdUiTests(unittest.TestCase):
         self.assertEqual(len(android_page.controls), 1)
         self.assertIsInstance(android_page.controls[0], ft.SafeArea)
         self.assertIs(android_page.controls[0].content, app.root)
+
+    def test_export_csv_button_windows_android_and_empty_state(self) -> None:
+        app = main.LifeBoxdApp(self.page, self.conn)
+        app.show_diary()
+
+        export_btn = _find_buttons(app.root, "Export")[0]
+        _run_coro(export_btn.on_click(SimpleNamespace()))
+        self.assertIsInstance(self.page.dialogs[-1], ft.SnackBar)
+        self.assertEqual(self.page.dialogs[-1].content.value, "No entries to export yet.")
+
+        db.create_entry(self.conn, self.today, liked=True, rating=5.0, review="Great day", today=self.today)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            expected_path = Path(tmpdir) / "lifeboxd-export.csv"
+            with mock.patch("db.save_csv_to_downloads", return_value=expected_path) as mocked_save:
+                _run_coro(export_btn.on_click(SimpleNamespace()))
+                mocked_save.assert_called_once()
+                self.assertIn("Exported CSV to", self.page.dialogs[-1].content.value)
+
+        android_page = FakePage(platform=ft.PagePlatform.ANDROID)
+        android_app = main.LifeBoxdApp(android_page, self.conn)
+        android_export_btn = _find_buttons(android_app.root, "Export")[0]
+        save_mock = mock.AsyncMock(return_value="/storage/emulated/0/Download/lifeboxd-export.csv")
+        android_app.file_picker.save_file = save_mock
+        _run_coro(android_export_btn.on_click(SimpleNamespace()))
+        save_mock.assert_awaited_once()
+        kwargs = save_mock.call_args.kwargs
+        self.assertEqual(kwargs["allowed_extensions"], ["csv"])
+        self.assertTrue(kwargs["src_bytes"].decode("utf-8-sig").startswith("entry_date,"))
+        self.assertEqual(android_page.dialogs[-1].content.value, "Exported CSV saved.")
 
 
 if __name__ == "__main__":

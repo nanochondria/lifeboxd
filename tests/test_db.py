@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import os
 import sqlite3
 import tempfile
@@ -225,6 +227,49 @@ class LifeBoxdDbTests(unittest.TestCase):
             ):
                 self.assertEqual(db.get_default_db_path(), local_dir / db.APP_NAME / "lifeboxd.db")
                 self.assertTrue((local_dir / db.APP_NAME).is_dir())
+
+    def test_export_entries_csv_and_save_to_downloads(self) -> None:
+        db.create_entry(
+            self.conn,
+            self.today,
+            liked=True,
+            relive=False,
+            rating=4.5,
+            review="Line 1\nLine 2, \"quoted\"",
+            today=self.today,
+        )
+        db.add_comment(self.conn, self.today, "First follow-up")
+        db.create_entry(
+            self.conn,
+            date(2026, 12, 5),
+            liked=False,
+            relive=True,
+            rating=None,
+            review=None,
+            today=self.today,
+        )
+
+        csv_text = db.export_entries_csv(self.conn)
+        rows = list(csv.DictReader(io.StringIO(csv_text)))
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["entry_date"], "2026-12-06")
+        self.assertEqual(rows[0]["liked"], "Yes")
+        self.assertEqual(rows[0]["relive"], "No")
+        self.assertEqual(rows[0]["rating"], "4.5")
+        self.assertEqual(rows[0]["review"], 'Line 1\nLine 2, "quoted"')
+        self.assertEqual(rows[0]["comment_count"], "1")
+        self.assertEqual(rows[0]["comment_1"], "First follow-up")
+        self.assertEqual(rows[0]["comment_2"], "")
+        self.assertEqual(rows[1]["entry_date"], "2026-12-05")
+        self.assertEqual(rows[1]["rating"], "")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            downloads = Path(tmpdir)
+            first_file = db.save_csv_to_downloads(csv_text, downloads_dir=downloads, today=self.today)
+            second_file = db.save_csv_to_downloads(csv_text, downloads_dir=downloads, today=self.today)
+            self.assertEqual(first_file.name, "lifeboxd-export-2026-12-06.csv")
+            self.assertEqual(second_file.name, "lifeboxd-export-2026-12-06-2.csv")
+            self.assertEqual(first_file.read_bytes().decode("utf-8-sig"), csv_text)
 
 
 if __name__ == "__main__":
