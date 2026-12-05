@@ -189,8 +189,11 @@ class LifeBoxdUiTests(unittest.TestCase):
         app = main.LifeBoxdApp(self.page, self.conn)
 
         self.assertEqual(self.page.bgcolor, "#14181C")
-        if main.ICON_PATH.exists():
-            self.assertEqual(self.page.window.icon, str(main.ICON_PATH))
+        self.assertTrue((main.ASSETS_DIR / "icon_windows.png").exists())
+        self.assertTrue((main.ASSETS_DIR / "icon.png").exists())
+        self.assertTrue((main.ASSETS_DIR / "window_icon.ico").exists())
+        self.assertFalse((main.ASSETS_DIR / "icon_windows.ico").exists())
+        self.assertEqual(self.page.window.icon, str(main.ICON_PATH))
 
         # Centered max_width wrapper
         self.assertIsInstance(app.root.content, ft.Container)

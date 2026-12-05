@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+import os
 from pathlib import Path
 import sqlite3
 
@@ -10,8 +11,18 @@ import flet as ft
 
 import db
 
-ASSETS_DIR = Path(__file__).resolve().parent / "assets"
-ICON_PATH = ASSETS_DIR / "icon_windows.ico"
+ASSETS_DIR = Path(os.getenv("FLET_ASSETS_DIR") or (Path(__file__).resolve().parent / "assets"))
+ICON_PATH = ASSETS_DIR / "window_icon.ico"
+
+
+def _resolve_icon_path() -> Path:
+    """Resolve window_icon.ico from FLET_ASSETS_DIR in packaged builds or local assets/."""
+    env_dir = os.getenv("FLET_ASSETS_DIR")
+    if env_dir:
+        candidate = Path(env_dir) / "window_icon.ico"
+        if candidate.exists():
+            return candidate
+    return ICON_PATH
 
 BG_COLOR = "#14181C"
 SURFACE_RECESSED = "#1C2229"
@@ -97,8 +108,9 @@ class LifeBoxdApp:
         self.page.bgcolor = BG_COLOR
         self.page.theme_mode = ft.ThemeMode.DARK
         self.page.horizontal_alignment = ft.CrossAxisAlignment.STRETCH
-        if ICON_PATH.exists():
-            self.page.window.icon = str(ICON_PATH)
+        icon_path = _resolve_icon_path()
+        if icon_path.exists():
+            self.page.window.icon = str(icon_path)
         self.page.window.width = 560
         self.page.window.height = 800
         self.page.window.min_width = 430
@@ -1028,4 +1040,4 @@ def main(page: ft.Page) -> None:
 
 
 if __name__ == "__main__":
-    ft.run(main, assets_dir=str(ASSETS_DIR))
+    ft.run(main, assets_dir="assets")
