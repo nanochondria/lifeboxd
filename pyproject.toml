@@ -1,7 +1,7 @@
 [project]
 name = "lifeboxd"
 version = "0.1.0"
-description = "Offline-first daily rating & diary desktop app"
+description = "Offline-first daily rating & diary app (Windows & Android)"
 requires-python = ">=3.12"
 dependencies = [
     "flet==1.1.4",
@@ -14,3 +14,10 @@ copyright = "Copyright (c) 2026 LifeBoxd"
 
 [tool.flet.app]
 path = "."
+
+[tool.flet.splash]
+color = "#14181C"
+dark_color = "#14181C"
+
+[tool.flet.android]
+adaptive_icon_background = "#14181C"

@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
+import tempfile
 import unittest
 from datetime import date, datetime
+from pathlib import Path
+from unittest import mock
 
 import db
 
@@ -200,6 +204,27 @@ class LifeBoxdDbTests(unittest.TestCase):
         self.assertEqual(db.format_full_date("2026-12-05"), "Saturday, Dec 5, 2026")
         self.assertEqual(db.format_review_preview(None), "")
         self.assertEqual(db.format_review_preview("Line 1\nLine 2"), "Line 1 Line 2")
+
+    def test_get_default_db_path_prefers_flet_app_storage_on_android(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            android_dir = Path(tmpdir) / "android_data"
+            local_dir = Path(tmpdir) / "local_app_data"
+
+            with mock.patch.dict(
+                os.environ,
+                {"FLET_APP_STORAGE_DATA": str(android_dir), "LOCALAPPDATA": str(local_dir)},
+                clear=False,
+            ):
+                self.assertEqual(db.get_default_db_path(), android_dir / "lifeboxd.db")
+                self.assertTrue(android_dir.is_dir())
+
+            with mock.patch.dict(
+                os.environ,
+                {"FLET_APP_STORAGE_DATA": "", "LOCALAPPDATA": str(local_dir)},
+                clear=False,
+            ):
+                self.assertEqual(db.get_default_db_path(), local_dir / db.APP_NAME / "lifeboxd.db")
+                self.assertTrue((local_dir / db.APP_NAME).is_dir())
 
 
 if __name__ == "__main__":

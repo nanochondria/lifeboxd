@@ -40,9 +40,11 @@ class DayComment:
 
 
 def get_default_db_path() -> Path:
-    """Return the per-user Windows/local database path for LifeBoxd."""
-    local_app_data = os.getenv("LOCALAPPDATA")
-    if local_app_data:
+    """Return the per-user/app-private database path for Windows, Android, or local fallback."""
+    flet_storage = os.getenv("FLET_APP_STORAGE_DATA")
+    if flet_storage:
+        base_dir = Path(flet_storage)
+    elif local_app_data := os.getenv("LOCALAPPDATA"):
         base_dir = Path(local_app_data) / APP_NAME
     else:
         base_dir = Path.home() / ".lifeboxd"

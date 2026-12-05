@@ -21,7 +21,8 @@ class FakeWindow:
 
 
 class FakePage:
-    def __init__(self) -> None:
+    def __init__(self, platform: ft.PagePlatform = ft.PagePlatform.WINDOWS) -> None:
+        self.platform = platform
         self.title = ""
         self.bgcolor = ""
         self.theme_mode = None
@@ -316,6 +317,16 @@ class LifeBoxdUiTests(unittest.TestCase):
         checkin_texts = [c.value for c in _walk_controls(app.root) if isinstance(c, ft.Text)]
         self.assertIn("Daily Check-In", checkin_texts)
         self.assertIn(yesterday_header, checkin_texts)
+
+    def test_android_platform_skips_desktop_window_and_uses_safe_area(self) -> None:
+        android_page = FakePage(platform=ft.PagePlatform.ANDROID)
+        app = main.LifeBoxdApp(android_page, self.conn)
+
+        self.assertIsNone(android_page.window.icon)
+        self.assertEqual(android_page.window.width, 0)
+        self.assertEqual(len(android_page.controls), 1)
+        self.assertIsInstance(android_page.controls[0], ft.SafeArea)
+        self.assertIs(android_page.controls[0].content, app.root)
 
 
 if __name__ == "__main__":

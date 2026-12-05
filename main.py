@@ -1,4 +1,4 @@
-"""LifeBoxd — Offline-first daily rating & diary desktop app (Flet + SQLite)."""
+"""LifeBoxd — Offline-first daily rating & diary app (Flet + SQLite, Windows & Android)."""
 
 from __future__ import annotations
 
@@ -41,6 +41,13 @@ RADIUS_TILE = 3
 RADIUS_CARD = 4
 MAX_CONTENT_WIDTH = 960
 MAX_DIALOG_WIDTH = 460
+DESKTOP_PLATFORMS = frozenset(
+    {
+        ft.PagePlatform.WINDOWS,
+        ft.PagePlatform.MACOS,
+        ft.PagePlatform.LINUX,
+    }
+)
 
 
 def _primary_button(
@@ -108,15 +115,16 @@ class LifeBoxdApp:
         self.page.bgcolor = BG_COLOR
         self.page.theme_mode = ft.ThemeMode.DARK
         self.page.horizontal_alignment = ft.CrossAxisAlignment.STRETCH
-        icon_path = _resolve_icon_path()
-        if icon_path.exists():
-            self.page.window.icon = str(icon_path)
-        self.page.window.width = 560
-        self.page.window.height = 800
-        self.page.window.min_width = 430
-        self.page.window.min_height = 620
-        self.page.window.resizable = True
-        self.page.add(self.root)
+        if getattr(self.page, "platform", None) in DESKTOP_PLATFORMS:
+            icon_path = _resolve_icon_path()
+            if icon_path.exists():
+                self.page.window.icon = str(icon_path)
+            self.page.window.width = 560
+            self.page.window.height = 800
+            self.page.window.min_width = 430
+            self.page.window.min_height = 620
+            self.page.window.resizable = True
+        self.page.add(ft.SafeArea(content=self.root, expand=True))
 
         today = db.local_today()
         if db.has_entry(self.conn, today):
@@ -204,31 +212,31 @@ class LifeBoxdApp:
             return on_star_click
 
         for idx in range(1, 6):
-            icon = ft.Icon(ft.Icons.STAR_BORDER, color=CARD_BORDER, size=38)
+            icon = ft.Icon(ft.Icons.STAR_BORDER, color=CARD_BORDER, size=40)
             star_icons.append(icon)
             star_stacks.append(
                 ft.Stack(
-                    width=42,
-                    height=42,
+                    width=44,
+                    height=44,
                     controls=[
                         ft.Container(
                             content=icon,
-                            width=42,
-                            height=42,
+                            width=44,
+                            height=44,
                             alignment=ft.Alignment.CENTER,
                         ),
                         ft.Row(
                             spacing=0,
                             controls=[
                                 ft.Container(
-                                    width=21,
-                                    height=42,
+                                    width=22,
+                                    height=44,
                                     tooltip=f"{idx - 0.5:.1f} stars",
                                     on_click=make_star_handler(idx - 0.5),
                                 ),
                                 ft.Container(
-                                    width=21,
-                                    height=42,
+                                    width=22,
+                                    height=44,
                                     tooltip=f"{idx:.1f} stars",
                                     on_click=make_star_handler(float(idx)),
                                 ),
