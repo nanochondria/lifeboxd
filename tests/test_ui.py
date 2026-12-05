@@ -17,6 +17,7 @@ class FakeWindow:
     height = 0
     min_width = 0
     min_height = 0
+    icon = None
 
 
 class FakePage:
@@ -24,6 +25,7 @@ class FakePage:
         self.title = ""
         self.bgcolor = ""
         self.theme_mode = None
+        self.horizontal_alignment = None
         self.window = FakeWindow()
         self.controls: list[ft.Control] = []
         self.dialogs: list[object] = []
@@ -144,7 +146,7 @@ class LifeBoxdUiTests(unittest.TestCase):
 
         # Routed to Diary
         diary_texts = [c.value for c in _walk_controls(app.root) if isinstance(c, ft.Text)]
-        self.assertIn("Daily Diary", diary_texts)
+        self.assertIn("Box Of Life", diary_texts)
 
     def test_startup_routes_to_diary_and_all_four_days_filled_prompt(self) -> None:
         for offset in range(4):
@@ -152,9 +154,9 @@ class LifeBoxdUiTests(unittest.TestCase):
 
         app = main.LifeBoxdApp(self.page, self.conn)
         diary_texts = [c.value for c in _walk_controls(app.root) if isinstance(c, ft.Text)]
-        self.assertIn("Daily Diary", diary_texts)
+        self.assertIn("Box Of Life", diary_texts)
 
-        log_btn = _find_buttons(app.root, "+ Log a Day")[0]
+        log_btn = _find_buttons(app.root, "+ Log?")[0]
         log_btn.on_click(SimpleNamespace())
         dialog = self.page.dialogs[-1]
         dialog_texts = [c.value for c in _walk_controls(dialog) if isinstance(c, ft.Text)]
@@ -182,6 +184,135 @@ class LifeBoxdUiTests(unittest.TestCase):
         self.assertIn("Comments (5 / 5)", detail_texts)
         self.assertIn("Comment limit reached (5/5).", detail_texts)
         self.assertEqual(len(_find_buttons(app.root, "Add Comment")), 0)
+
+    def test_design_tokens_icon_and_centered_layout(self) -> None:
+        app = main.LifeBoxdApp(self.page, self.conn)
+
+        self.assertEqual(self.page.bgcolor, "#14181C")
+        if main.ICON_PATH.exists():
+            self.assertEqual(self.page.window.icon, str(main.ICON_PATH))
+
+        # Centered max_width wrapper
+        self.assertIsInstance(app.root.content, ft.Container)
+        self.assertEqual(app.root.content.max_width, main.MAX_CONTENT_WIDTH)
+
+        # Primary Save button uses DESIGN.md green & white text
+        save_btn = _find_buttons(app.root, "Save")[0]
+        self.assertEqual(save_btn.bgcolor, "#00AC1C")
+        self.assertEqual(save_btn.color, "#FFFFFF")
+
+        # Date headline uses Georgia display font
+        headlines = [
+            c
+            for c in _walk_controls(app.root)
+            if isinstance(c, ft.Text) and c.font_family == main.FONT_DISPLAY
+        ]
+        self.assertTrue(len(headlines) >= 1)
+
+    def test_empty_diary_state_and_toggles_date_tile_and_comment_validation(self) -> None:
+        app = main.LifeBoxdApp(self.page, self.conn)
+
+        # Skip Check-In with no entries -> empty Diary state
+        close_btn = [c for c in _walk_controls(app.root) if isinstance(c, ft.IconButton) and c.icon == ft.Icons.CLOSE][0]
+        close_btn.on_click(SimpleNamespace())
+        texts = [c.value for c in _walk_controls(app.root) if isinstance(c, ft.Text)]
+        self.assertIn("No days logged yet", texts)
+
+        # Open Check-In for today, toggle Liked + Will relive, and save
+        app.show_check_in(self.today)
+        liked_tile = [
+            c
+            for c in _walk_controls(app.root)
+            if isinstance(c, ft.Container)
+            and c.on_click is not None
+            and any(isinstance(t, ft.Text) and t.value == "Liked: No" for t in _walk_controls(c))
+        ][0]
+        relive_tile = [
+            c
+            for c in _walk_controls(app.root)
+            if isinstance(c, ft.Container)
+            and c.on_click is not None
+            and any(isinstance(t, ft.Text) and t.value == "Will relive: No" for t in _walk_controls(c))
+        ][0]
+
+        liked_tile.on_click(SimpleNamespace())
+        relive_tile.on_click(SimpleNamespace())
+
+        # Active border colors match DESIGN.md (#FF8000 Liked, #40BCF4 Will relive)
+        self.assertEqual(liked_tile.border, ft.Border.all(1, "#FF8000"))
+        self.assertEqual(relive_tile.border, ft.Border.all(1, "#40BCF4"))
+
+        save_btn = _find_buttons(app.root, "Save")[0]
+        save_btn.on_click(SimpleNamespace())
+        dialog = self.page.dialogs[-1]
+        confirm_field = [c for c in _walk_controls(dialog) if isinstance(c, ft.TextField)][0]
+        confirm_btn = _find_buttons(dialog, "Confirm Save")[0]
+        confirm_field.value = "save"
+        confirm_field.on_change(SimpleNamespace())
+        confirm_btn.on_click(SimpleNamespace())
+
+        # Diary row shows stacked Date Tile (DD and DAY) and orange/blue badges
+        day_num, weekday = db.format_entry_row_date(self.today).split()
+        diary_texts = [c.value for c in _walk_controls(app.root) if isinstance(c, ft.Text)]
+        self.assertIn(day_num, diary_texts)
+        self.assertIn(weekday, diary_texts)
+        self.assertIn("♥", diary_texts)
+        self.assertIn("↻", diary_texts)
+
+        # Click Diary row -> opens Entry Detail
+        diary_row = [
+            c
+            for c in _walk_controls(app.root)
+            if isinstance(c, ft.Container) and c.on_click is not None and c.bgcolor == main.CARD_COLOR
+        ][0]
+        diary_row.on_click(SimpleNamespace())
+
+        detail_texts = [c.value for c in _walk_controls(app.root) if isinstance(c, ft.Text)]
+        self.assertIn("♥ Liked", detail_texts)
+        self.assertIn("↻ Will Relive", detail_texts)
+
+        # Blank comment rejected inline
+        add_btn = _find_buttons(app.root, "Add Comment")[0]
+        add_btn.on_click(SimpleNamespace())
+        visible_texts = [c.value for c in _walk_controls(app.root) if isinstance(c, ft.Text) and c.visible]
+        self.assertTrue(any("Comment cannot be empty" in t for t in visible_texts))
+
+        # >50 words rejected inline
+        comment_field = [c for c in _walk_controls(app.root) if isinstance(c, ft.TextField)][0]
+        comment_field.value = " ".join(f"w{i}" for i in range(51))
+        comment_field.on_change(SimpleNamespace())
+        add_btn.on_click(SimpleNamespace())
+        visible_texts = [c.value for c in _walk_controls(app.root) if isinstance(c, ft.Text) and c.visible]
+        self.assertTrue(any("cannot exceed 50 words" in t for t in visible_texts))
+
+    def test_log_day_picker_mixed_dates_logs_past_day(self) -> None:
+        # Log today and 2 days ago; yesterday and 3 days ago remain open
+        db.create_entry(self.conn, self.today, liked=True, today=self.today)
+        db.create_entry(self.conn, self.today - timedelta(days=2), relive=True, today=self.today)
+
+        app = main.LifeBoxdApp(self.page, self.conn)
+        log_btn = _find_buttons(app.root, "+ Log?")[0]
+        log_btn.on_click(SimpleNamespace())
+
+        dialog = self.page.dialogs[-1]
+        dialog_texts = [c.value for c in _walk_controls(dialog) if isinstance(c, ft.Text)]
+        self.assertIn("LOG", dialog_texts)
+        self.assertIn("LOGGED", dialog_texts)
+
+        # Click the first open date (Yesterday)
+        open_rows = [
+            c
+            for c in _walk_controls(dialog)
+            if isinstance(c, ft.Container) and c.on_click is not None
+        ]
+        self.assertEqual(len(open_rows), 2)
+        open_rows[0].on_click(SimpleNamespace())
+
+        # Routed to Check-In for Yesterday
+        yesterday_header = db.format_full_date(self.today - timedelta(days=1))
+        checkin_texts = [c.value for c in _walk_controls(app.root) if isinstance(c, ft.Text)]
+        self.assertIn("Daily Check-In", checkin_texts)
+        self.assertIn(yesterday_header, checkin_texts)
 
 
 if __name__ == "__main__":
