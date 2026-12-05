@@ -11,7 +11,7 @@ import flet as ft
 import db
 
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
-ICON_PATH = ASSETS_DIR / "logo.ico"
+ICON_PATH = ASSETS_DIR / "icon_windows.ico"
 
 BG_COLOR = "#14181C"
 SURFACE_RECESSED = "#1C2229"
